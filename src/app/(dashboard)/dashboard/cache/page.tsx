@@ -42,6 +42,8 @@ interface PromptCacheProviderStats {
   estimated?: boolean;
   requests: number;
   totalRequests?: number;
+  /** Cache denominator: requests that were not proven pre-dispatch rejects. */
+  eligibleRequests?: number;
   cachedRequests?: number;
   inputTokens: number;
   cachedTokens: number | null;
@@ -53,6 +55,8 @@ interface PromptCacheProviderStats {
 interface PromptCacheMetrics {
   estimated?: boolean;
   totalRequests: number;
+  /** Cache denominator: requests that were not proven pre-dispatch rejects. */
+  eligibleRequests?: number;
   requestsWithCacheControl: number;
   totalInputTokens: number;
   totalCachedTokens: number | null;
@@ -467,7 +471,11 @@ export default function CachePage() {
       )
     : false;
   const promptCacheRate = pc
-    ? cacheRatio(pc.requestsWithCacheControl, pc.totalRequests, activityComplete)
+    ? cacheRatio(
+        pc.requestsWithCacheControl,
+        pc.eligibleRequests ?? pc.totalRequests,
+        activityComplete
+      )
     : null;
   const promptReuseRatio = pc
     ? cacheRatio(pc.totalCachedTokens, pc.totalInputTokens, pc.totalCachedTokensComplete)
@@ -475,9 +483,11 @@ export default function CachePage() {
   const providerEntries = pc
     ? Object.entries(pc.byProvider).sort(([, left], [, right]) => {
         const leftCachedRequests = left.cachedRequests ?? left.requests;
-        const leftTotalRequests = left.totalRequests ?? leftCachedRequests;
+        const leftTotalRequests =
+          left.eligibleRequests ?? left.totalRequests ?? leftCachedRequests;
         const rightCachedRequests = right.cachedRequests ?? right.requests;
-        const rightTotalRequests = right.totalRequests ?? rightCachedRequests;
+        const rightTotalRequests =
+          right.eligibleRequests ?? right.totalRequests ?? rightCachedRequests;
         const leftRate = leftTotalRequests > 0 ? (leftCachedRequests / leftTotalRequests) * 100 : 0;
         const rightRate =
           rightTotalRequests > 0 ? (rightCachedRequests / rightTotalRequests) * 100 : 0;
@@ -658,6 +668,7 @@ export default function CachePage() {
                           {providerEntries.map(([provider, data]) => {
                             const cachedRequests = data.cachedRequests ?? data.requests;
                             const totalRequests = data.totalRequests ?? cachedRequests;
+                            const eligibleRequests = data.eligibleRequests ?? totalRequests;
                             const providerActivityComplete = cacheActivityComplete(
                               data.cachedTokens,
                               data.cacheCreationTokens,
@@ -666,7 +677,7 @@ export default function CachePage() {
                             );
                             const cacheRate = cacheRatio(
                               cachedRequests,
-                              totalRequests,
+                              eligibleRequests,
                               providerActivityComplete
                             );
                             const reuseRatio = cacheRatio(
