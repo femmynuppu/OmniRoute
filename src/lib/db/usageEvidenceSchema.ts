@@ -24,7 +24,10 @@ export function ensureUsageEvidenceSchema(db: SqliteAdapter): void {
     ON daily_usage_summary(provider, model, date);`);
   const additions = {
     call_logs: { usage_evidence: "TEXT" },
-    usage_history: { usage_evidence: "TEXT", usage_provenance: "TEXT" },
+    usage_history: {
+      usage_evidence: "TEXT",
+      usage_provenance: "TEXT",
+    },
     request_cost_ledger: { usage_evidence: "TEXT" },
     daily_usage_summary: {
       total_cache_read_tokens: "INTEGER",
