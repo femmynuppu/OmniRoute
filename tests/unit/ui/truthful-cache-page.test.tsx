@@ -127,3 +127,28 @@ it("cache activity requires known reads and writes while reuse remains read-only
   row = (await screen.findByText("synthetic")).closest("tr")!;
   expect(within(row).getAllByRole("cell")[5].textContent).toBe("0.0%");
 });
+it("provider reuse denominator includes measured misses", async () => {
+  const data = fixture(100, true);
+  Object.assign(data.promptCache.byProvider.synthetic, {
+    inputTokens: 1000,
+    cachedTokens: 100,
+    cachedRequests: 1,
+    totalRequests: 2,
+    cacheCreationTokens: 0,
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: true, json: async () => data }))
+  );
+  render(<CachePage />);
+  const row = (await screen.findByText("synthetic")).closest("tr")!;
+  expect(within(row).getAllByRole("cell")[4].textContent).toBe("10.0%");
+  expect(within(row).getAllByRole("cell")[5].textContent).toBe("50.0%");
+  cleanup();
+  data.promptCache.byProvider.synthetic.cacheCreationTokens = null;
+  data.promptCache.byProvider.synthetic.cacheCreationTokensComplete = false;
+  render(<CachePage />);
+  const unknownRow = (await screen.findByText("synthetic")).closest("tr")!;
+  expect(within(unknownRow).getAllByRole("cell")[4].textContent).toBe("10.0%");
+  expect(within(unknownRow).getAllByRole("cell")[5].textContent).toBe("N/A");
+});
