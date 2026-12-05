@@ -47,6 +47,11 @@ export interface UsageEntry {
   endpoint?: string | null;
   /** Opaque CLIProxyAPI auth_index. Never a label, path, token, or email. */
   cpaAuthIndex?: string | null;
+  /**
+   * Internal marker: the server proved this request was rejected before any
+   * upstream dispatch. Cache coverage and provenance exclude it; traffic keeps it.
+   */
+  preDispatchRejection?: boolean;
   /** Coding-agent session/project; recorded atomically with this usage row. */
   agentContext?: AgentContext | null;
   sessionTurn?: AgentSessionTurn | null; // stored only for keyed, non-noLog requests

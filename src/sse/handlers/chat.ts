@@ -1987,6 +1987,10 @@ async function handleSingleModelChat(
   });
   if (museOwner instanceof Response) return museOwner;
 
+  // Request-local, never reset by a retry/rotation: once any attempt has reached
+  // the executor, a later quota-parking refusal is ambiguous, not a proven
+  // pre-dispatch reject (#14360 / cache-provenance).
+  let dispatchedUpstream = false;
   requestAttemptLoop: while (true) {
     const excludedConnectionIds = new Set<string>(agy.on ? agy.attempted : []);
     let lastError = requestRetryLastError;
@@ -2193,7 +2197,14 @@ async function handleSingleModelChat(
           requestRetryLastErrorCode
         );
         // #14360: log the synthesized quota-parking refusal (never for combo targets).
-        const skip = { credentials, lastError, lastStatus, provider, model };
+        const skip = {
+          credentials,
+          lastError,
+          lastStatus,
+          provider,
+          model,
+          neverDispatched: !dispatchedUpstream,
+        };
         await recordQuotaParkedSkip(skip, rejectionScope);
         const lastFailedConnectionId =
           excludedConnectionIds.size > 0
@@ -2420,6 +2431,7 @@ async function handleSingleModelChat(
       // 4. Execute chat via core after breaker gate checks (with optional TLS tracking)
       if (telemetry) telemetry.startPhase("connect");
       let execution: Awaited<ReturnType<typeof dispatchChatWithAffinityEviction>>;
+      dispatchedUpstream = true;
       try {
         execution = await dispatchChatWithAffinityEviction(
           {

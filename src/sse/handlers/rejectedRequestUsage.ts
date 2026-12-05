@@ -39,6 +39,11 @@ export interface RejectedRequestUsageInput {
   /** When the request started, for the duration/latency columns. */
   startTime?: number;
   /**
+   * Set only when the server proved this rejection happened before any upstream
+   * dispatch. Ambiguous post-dispatch failures stay eligible.
+   */
+  preDispatchRejection?: boolean;
+  /**
    * The client's original request body (already cloned/bounded via
    * cloneLogPayload by the caller). Rejected-before-dispatch requests never
    * reach the normal handleChatCore logging path, so without this the
@@ -65,6 +70,7 @@ export async function recordRejectedRequestUsage(input: RejectedRequestUsageInpu
     connectionId = undefined,
     startTime,
     requestBody = null,
+    preDispatchRejection = false,
   } = input;
 
   const now = Date.now();
@@ -113,6 +119,7 @@ export async function recordRejectedRequestUsage(input: RejectedRequestUsageInpu
     latencyMs: duration,
     comboStrategy: comboName || null,
     endpoint: endpoint || "/v1/chat/completions",
+    preDispatchRejection,
   }).catch(() => {});
 }
 

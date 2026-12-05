@@ -41,6 +41,13 @@ export interface QuotaParkedSkip {
   lastStatus: number | null;
   provider: string;
   model: string;
+  /**
+   * True only when this request never reached an upstream dispatch. The same
+   * recorder runs again after an upstream failure rotates accounts, so the
+   * marker must come from the request-local attempt history, never from the
+   * parking status alone.
+   */
+  neverDispatched?: boolean;
 }
 
 /** Attribution fields shared by every pre-dispatch rejection recorded from chat.ts. */
@@ -135,6 +142,7 @@ export async function recordQuotaParkedSkip(
       model: skip.model,
       provider: skip.provider,
       error: `[${skip.provider}/${skip.model}] ${errorMsg}`,
+      preDispatchRejection: skip.neverDispatched === true,
       ...chatRejectionAttribution(scope),
     },
     "quota-parked skip"
