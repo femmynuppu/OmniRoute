@@ -387,18 +387,17 @@ export function translateNonStreamingResponse(
       const outputTokensDetails = toRecord(usage.output_tokens_details);
       const promptTokensDetails = toRecord(usage.prompt_tokens_details);
       const completionTokensDetails = toRecord(usage.completion_tokens_details);
-      const cachedInputTokens = firstPositiveNumber(
+      // One resolved value (#20493): presence, the emitted `cached_tokens` and the
+      // accounting total must all read the same provider counter. Nested `0` is a
+      // reported miss and must not be replaced by a flat positive alias.
+      const cachedInputTokens = firstReportedCounter(
+        usage.cache_read_input_tokens,
         inputTokensDetails.cached_tokens,
         promptTokensDetails.cached_tokens,
-        usage.cache_read_input_tokens
+        usage.cached_tokens
       );
       // `cache_write_tokens` is the alias emitted by the codex-chatgpt-web bridge
       // (input_tokens_details) and by OpenRouter/Devin Desktop (top level).
-      const reportedCachedInputTokens = firstReportedCounter(
-        inputTokensDetails.cached_tokens,
-        promptTokensDetails.cached_tokens,
-        usage.cache_read_input_tokens
-      );
       const cacheCreationInputTokens = firstPositiveNumber(
         inputTokensDetails.cache_creation_tokens,
         promptTokensDetails.cache_creation_tokens,
@@ -417,7 +416,7 @@ export function translateNonStreamingResponse(
       const sourceWriteInPrompt = pickCacheCreationInPrompt(usage);
       const promptTokens = anthropicKeys
         ? inputTokens +
-          cachedInputTokens +
+          (cachedInputTokens ?? 0) +
           (sourceWriteInPrompt === true ? 0 : cacheCreationInputTokens)
         : inputTokens;
 
@@ -432,14 +431,10 @@ export function translateNonStreamingResponse(
           reasoning_tokens: reasoningTokens,
         };
       }
-      if (
-        reportedCachedInputTokens !== undefined ||
-        cachedInputTokens > 0 ||
-        cacheCreationInputTokens > 0
-      ) {
+      if (cachedInputTokens !== undefined || cacheCreationInputTokens > 0) {
         (result.usage as JsonRecord).prompt_tokens_details = {};
         const promptDetails = (result.usage as JsonRecord).prompt_tokens_details as JsonRecord;
-        if (cachedInputTokens > 0 || reportedCachedInputTokens !== undefined) {
+        if (cachedInputTokens !== undefined) {
           promptDetails.cached_tokens = cachedInputTokens;
         }
         if (cacheCreationInputTokens > 0) {

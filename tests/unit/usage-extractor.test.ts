@@ -15,6 +15,12 @@ const {
 } = await import("../../src/lib/usage/tokenAccounting.ts");
 const { computeCostFromPricing } = await import("../../src/lib/usage/costCalculator.ts");
 
+/** Responses receipts now carry provider field evidence (#20493); compare counters only. */
+function counters(usage: Record<string, unknown>) {
+  const { usage_evidence: _evidence, ...rest } = usage;
+  return rest;
+}
+
 test("normalizeUsage keeps finite nested cache-read fields for stream cost calculation", () => {
   assert.deepEqual(
     normalizeUsage({
@@ -122,7 +128,7 @@ test("extractUsageFromResponse reads Responses API usage from the top-level usag
     "github"
   );
 
-  assert.deepEqual(usage, {
+  assert.deepEqual(counters(usage), {
     prompt_tokens: 20,
     completion_tokens: 9,
     cache_read_input_tokens: 4,
@@ -147,7 +153,7 @@ test("extractUsageFromResponse reads Responses API usage from nested response.us
     "codex"
   );
 
-  assert.deepEqual(usage, {
+  assert.deepEqual(counters(usage), {
     prompt_tokens: 14,
     completion_tokens: 6,
     cache_read_input_tokens: undefined,
@@ -170,7 +176,7 @@ test("extractUsageFromResponse reads Responses API usage with prompt_tokens_deta
     "codex"
   );
 
-  assert.deepEqual(usage, {
+  assert.deepEqual(counters(usage), {
     prompt_tokens: 30,
     completion_tokens: 12,
     cache_read_input_tokens: undefined,
@@ -194,7 +200,7 @@ test("extractUsageFromResponse reads Responses API cache_read_input_tokens as ca
     "github"
   );
 
-  assert.deepEqual(usage, {
+  assert.deepEqual(counters(usage), {
     prompt_tokens: 50,
     completion_tokens: 20,
     cache_read_input_tokens: 15,

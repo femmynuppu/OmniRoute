@@ -1569,15 +1569,14 @@ function openaiResponsesToOpenAIResponseStream(chunk, state) {
     if (responseUsage && typeof responseUsage === "object") {
       const inputTokens = responseUsage.input_tokens || responseUsage.prompt_tokens || 0;
       const outputTokens = responseUsage.output_tokens || responseUsage.completion_tokens || 0;
-      const cacheReadTokens =
-        responseUsage.cache_read_input_tokens ||
-        responseUsage.input_tokens_details?.cached_tokens ||
-        responseUsage.prompt_tokens_details?.cached_tokens ||
-        0;
-      const reportedCacheRead = firstReportedCounter(
+      // One resolved value (#20493): presence, the emitted `cached_tokens` and the
+      // accounting total must all read the same provider counter. Nested `0` is a
+      // reported miss and must not be replaced by a flat positive alias.
+      const cacheReadTokens = firstReportedCounter(
         responseUsage.cache_read_input_tokens,
         responseUsage.input_tokens_details?.cached_tokens,
-        responseUsage.prompt_tokens_details?.cached_tokens
+        responseUsage.prompt_tokens_details?.cached_tokens,
+        responseUsage.cached_tokens
       );
       const cacheCreationTokens = isTopLevelCacheWriteOnly(responseUsage)
         ? null
@@ -1593,7 +1592,8 @@ function openaiResponsesToOpenAIResponseStream(chunk, state) {
       const promptTokens =
         inputTokens +
         (anthropicKeys
-          ? cacheReadTokens + (sourceWriteInPrompt === true ? 0 : (cacheCreationTokens ?? 0))
+          ? (cacheReadTokens ?? 0) +
+            (sourceWriteInPrompt === true ? 0 : (cacheCreationTokens ?? 0))
           : 0);
 
       state.usage = {
@@ -1613,9 +1613,9 @@ function openaiResponsesToOpenAIResponseStream(chunk, state) {
       };
 
       // Add prompt_tokens_details if cache tokens exist
-      if (reportedCacheRead !== undefined || cacheReadTokens > 0 || cacheCreationTokens !== null) {
+      if (cacheReadTokens !== undefined || cacheCreationTokens !== null) {
         state.usage.prompt_tokens_details = { ...cacheCreationFields(state.usage) };
-        if (cacheReadTokens > 0 || reportedCacheRead !== undefined) {
+        if (cacheReadTokens !== undefined) {
           state.usage.prompt_tokens_details.cached_tokens = cacheReadTokens;
         }
         if (cacheCreationTokens !== null) {

@@ -23,6 +23,7 @@ import {
   withoutInvalidCacheCounters,
   type UsageEvidence,
 } from "./usageEvidence.ts";
+import { firstReportedCounter } from "./reportedCounter.ts";
 import { estimateInputTokens, estimateOutputTokens } from "./usageEstimation.ts";
 export { estimateInputTokens, estimateOutputTokens } from "./usageEstimation.ts";
 export { pickCacheCreationTokens };
@@ -983,10 +984,12 @@ export function extractUsage(chunk: UsagePayloadLike | null | undefined) {
         cost_in_usd_ticks: usage.cost_in_usd_ticks,
         prompt_tokens: usage.input_tokens || usage.prompt_tokens || 0,
         completion_tokens: usage.output_tokens || usage.completion_tokens || 0,
-        cached_tokens:
-          usage.input_tokens_details?.cached_tokens ??
-          usage.prompt_tokens_details?.cached_tokens ??
+        cached_tokens: firstReportedCounter(
           usage.cache_read_input_tokens,
+          usage.input_tokens_details?.cached_tokens,
+          usage.prompt_tokens_details?.cached_tokens,
+          usage.cached_tokens
+        ),
         cache_creation_input_tokens: pickCacheCreationTokens(usage),
         reasoning_tokens:
           usage.output_tokens_details?.reasoning_tokens ??
