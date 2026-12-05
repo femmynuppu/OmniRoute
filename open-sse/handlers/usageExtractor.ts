@@ -167,7 +167,7 @@ export function extractUsageFromResponse(responseBody, provider) {
         : {}),
       prompt_tokens: responsesUsage.input_tokens || 0,
       completion_tokens: responsesUsage.output_tokens || 0,
-      cache_read_input_tokens: responsesUsage.cache_read_input_tokens,
+      cache_read_input_tokens: resolvedCacheRead,
       cached_tokens: resolvedCacheRead,
       cache_creation_input_tokens: readCacheWriteUsage(responsesUsage).total ?? undefined,
       reasoning_tokens:

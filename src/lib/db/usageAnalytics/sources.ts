@@ -1,4 +1,8 @@
-import { ESTIMATED_USAGE_SQL, UNKNOWN_USAGE_SQL } from "../usageEvidenceAggregates";
+import {
+  CACHE_READ_UNKNOWN_SQL,
+  ESTIMATED_USAGE_SQL,
+  UNKNOWN_USAGE_SQL,
+} from "../usageEvidenceAggregates";
 /**
  * db/usageAnalytics/sources.ts — Pure SQL source-string builders for usage analytics.
  *
@@ -143,7 +147,7 @@ export function buildUnifiedSource(opts: BuildUnifiedSourceOptions): UnifiedSour
           api_key_id,
           api_key_name,
           ${RAW_COST_COLUMNS},
-          CASE WHEN tokens_cache_read IS NULL THEN 1 ELSE 0 END as cached_input_unknown_requests,
+          ${CACHE_READ_UNKNOWN_SQL} as cached_input_unknown_requests,
           ${ESTIMATED_USAGE_SQL} as estimated_requests,
           ${UNKNOWN_USAGE_SQL} as unknown_evidence_requests,
           0 as is_aggregated,
@@ -200,7 +204,7 @@ export function buildUnifiedSource(opts: BuildUnifiedSourceOptions): UnifiedSour
           service_tier, success, latency_ms,
           connection_id, account_key, api_key_id, api_key_name,
           ${RAW_COST_COLUMNS},
-          CASE WHEN tokens_cache_read IS NULL THEN 1 ELSE 0 END as cached_input_unknown_requests,
+          ${CACHE_READ_UNKNOWN_SQL} as cached_input_unknown_requests,
           ${ESTIMATED_USAGE_SQL} as estimated_requests,
           ${UNKNOWN_USAGE_SQL} as unknown_evidence_requests,
           0 as is_aggregated,

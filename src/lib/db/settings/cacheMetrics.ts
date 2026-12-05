@@ -3,6 +3,7 @@
  */
 
 import { getDbInstance } from "../core";
+import { CACHE_ELIGIBLE_USAGE_SQL as ELIGIBLE } from "../usageEvidenceAggregates";
 
 export async function getCacheMetrics() {
   const db = getDbInstance();
@@ -14,13 +15,16 @@ export async function getCacheMetrics() {
         `
       SELECT
         COUNT(*) as totalRequests,
-        SUM(tokens_input) as totalInputTokens,
-        SUM(tokens_cache_read) as totalCachedTokens,
-        SUM(tokens_cache_creation) as totalCacheCreationTokens,
-        MAX(CASE WHEN usage_provenance = 'estimated' THEN 1 ELSE 0 END) as estimated,
-        COUNT(tokens_cache_read) = COUNT(*) as totalCachedTokensComplete,
-        COUNT(tokens_cache_creation) = COUNT(*) as totalCacheCreationTokensComplete,
-        SUM(CASE WHEN tokens_cache_read > 0 OR tokens_cache_creation > 0 THEN 1 ELSE 0 END) as cachedRequests
+        SUM(CASE WHEN ${ELIGIBLE} THEN 1 ELSE 0 END) as eligibleRequests,
+        SUM(CASE WHEN ${ELIGIBLE} THEN tokens_input ELSE 0 END) as totalInputTokens,
+        SUM(CASE WHEN ${ELIGIBLE} THEN tokens_cache_read END) as totalCachedTokens,
+        SUM(CASE WHEN ${ELIGIBLE} THEN tokens_cache_creation END) as totalCacheCreationTokens,
+        MAX(CASE WHEN ${ELIGIBLE} AND usage_provenance = 'estimated' THEN 1 ELSE 0 END) as estimated,
+        SUM(CASE WHEN ${ELIGIBLE} AND tokens_cache_read IS NOT NULL THEN 1 ELSE 0 END) =
+          SUM(CASE WHEN ${ELIGIBLE} THEN 1 ELSE 0 END) as totalCachedTokensComplete,
+        SUM(CASE WHEN ${ELIGIBLE} AND tokens_cache_creation IS NOT NULL THEN 1 ELSE 0 END) =
+          SUM(CASE WHEN ${ELIGIBLE} THEN 1 ELSE 0 END) as totalCacheCreationTokensComplete,
+        SUM(CASE WHEN ${ELIGIBLE} AND (tokens_cache_read > 0 OR tokens_cache_creation > 0) THEN 1 ELSE 0 END) as cachedRequests
       FROM usage_history
     `
       )
@@ -28,6 +32,7 @@ export async function getCacheMetrics() {
       | {
           estimated: number;
           cachedRequests: number;
+          eligibleRequests: number;
           totalCachedTokensComplete: number;
           totalCacheCreationTokensComplete: number;
           totalRequests: number;
@@ -54,14 +59,17 @@ export async function getCacheMetrics() {
       SELECT
         provider,
         COUNT(*) as totalRequests,
-        SUM(CASE WHEN tokens_cache_read > 0 OR tokens_cache_creation > 0 THEN 1 ELSE 0 END) as cachedRequests,
+        SUM(CASE WHEN ${ELIGIBLE} THEN 1 ELSE 0 END) as eligibleRequests,
+        SUM(CASE WHEN ${ELIGIBLE} AND (tokens_cache_read > 0 OR tokens_cache_creation > 0) THEN 1 ELSE 0 END) as cachedRequests,
         -- Reuse denominator: every eligible request's input, including measured misses.
-        SUM(tokens_input) as inputTokens,
-        SUM(tokens_cache_read) as cachedTokens,
-        SUM(tokens_cache_creation) as cacheCreationTokens,
-        MAX(CASE WHEN usage_provenance = 'estimated' THEN 1 ELSE 0 END) as estimated,
-        COUNT(tokens_cache_read) = COUNT(*) as cachedTokensComplete,
-        COUNT(tokens_cache_creation) = COUNT(*) as cacheCreationTokensComplete
+        SUM(CASE WHEN ${ELIGIBLE} THEN tokens_input ELSE 0 END) as inputTokens,
+        SUM(CASE WHEN ${ELIGIBLE} THEN tokens_cache_read END) as cachedTokens,
+        SUM(CASE WHEN ${ELIGIBLE} THEN tokens_cache_creation END) as cacheCreationTokens,
+        MAX(CASE WHEN ${ELIGIBLE} AND usage_provenance = 'estimated' THEN 1 ELSE 0 END) as estimated,
+        SUM(CASE WHEN ${ELIGIBLE} AND tokens_cache_read IS NOT NULL THEN 1 ELSE 0 END) =
+          SUM(CASE WHEN ${ELIGIBLE} THEN 1 ELSE 0 END) as cachedTokensComplete,
+        SUM(CASE WHEN ${ELIGIBLE} AND tokens_cache_creation IS NOT NULL THEN 1 ELSE 0 END) =
+          SUM(CASE WHEN ${ELIGIBLE} THEN 1 ELSE 0 END) as cacheCreationTokensComplete
       FROM usage_history
       WHERE provider IS NOT NULL
       GROUP BY provider
@@ -70,6 +78,7 @@ export async function getCacheMetrics() {
       .all() as Array<{
       provider: string;
       totalRequests: number;
+      eligibleRequests: number;
       cachedRequests: number;
       inputTokens: number | null;
       cachedTokens: number | null;
@@ -86,12 +95,14 @@ export async function getCacheMetrics() {
       SELECT
         COALESCE(combo_strategy, 'direct') as strategy,
         COUNT(*) as requests,
-        SUM(tokens_input) as inputTokens,
-        SUM(tokens_cache_read) as cachedTokens,
-        SUM(tokens_cache_creation) as cacheCreationTokens,
-        MAX(CASE WHEN usage_provenance = 'estimated' THEN 1 ELSE 0 END) as estimated,
-        COUNT(tokens_cache_read) = COUNT(*) as cachedTokensComplete,
-        COUNT(tokens_cache_creation) = COUNT(*) as cacheCreationTokensComplete
+        SUM(CASE WHEN ${ELIGIBLE} THEN tokens_input ELSE 0 END) as inputTokens,
+        SUM(CASE WHEN ${ELIGIBLE} THEN tokens_cache_read END) as cachedTokens,
+        SUM(CASE WHEN ${ELIGIBLE} THEN tokens_cache_creation END) as cacheCreationTokens,
+        MAX(CASE WHEN ${ELIGIBLE} AND usage_provenance = 'estimated' THEN 1 ELSE 0 END) as estimated,
+        SUM(CASE WHEN ${ELIGIBLE} AND tokens_cache_read IS NOT NULL THEN 1 ELSE 0 END) =
+          SUM(CASE WHEN ${ELIGIBLE} THEN 1 ELSE 0 END) as cachedTokensComplete,
+        SUM(CASE WHEN ${ELIGIBLE} AND tokens_cache_creation IS NOT NULL THEN 1 ELSE 0 END) =
+          SUM(CASE WHEN ${ELIGIBLE} THEN 1 ELSE 0 END) as cacheCreationTokensComplete
       FROM usage_history
       GROUP BY COALESCE(combo_strategy, 'direct')
     `
@@ -124,6 +135,7 @@ export async function getCacheMetrics() {
       {
         requests: number;
         totalRequests: number;
+        eligibleRequests: number;
         cachedRequests: number;
         inputTokens: number;
         estimated: boolean;
@@ -137,6 +149,7 @@ export async function getCacheMetrics() {
       byProvider[row.provider] = {
         requests: row.cachedRequests,
         totalRequests: row.totalRequests,
+        eligibleRequests: row.eligibleRequests || 0,
         cachedRequests: row.cachedRequests,
         inputTokens: row.inputTokens || 0,
         estimated: Boolean(row.estimated),
@@ -175,6 +188,7 @@ export async function getCacheMetrics() {
     return {
       estimated: Boolean(totalsRow?.estimated),
       totalRequests: allRequestsRow?.totalRequests || totalsRow?.totalRequests || 0,
+      eligibleRequests: totalsRow?.eligibleRequests || 0,
       requestsWithCacheControl: totalsRow?.cachedRequests || 0,
       totalInputTokens: totalsRow?.totalInputTokens || 0,
       totalCachedTokens: totalsRow?.totalCachedTokens ?? null,
@@ -193,6 +207,7 @@ export async function getCacheMetrics() {
     return {
       estimated: false,
       totalRequests: 0,
+      eligibleRequests: 0,
       requestsWithCacheControl: 0,
       totalInputTokens: 0,
       totalCachedTokens: null,
@@ -237,13 +252,16 @@ export async function getCacheTrend(hours = 24): Promise<CacheTrendPoint[]> {
         SELECT
           strftime('%Y-%m-%dT%H:00:00Z', timestamp) as hour,
           COUNT(*) as requests,
-          SUM(CASE WHEN tokens_cache_read > 0 OR tokens_cache_creation > 0 THEN 1 ELSE 0 END) as cachedRequests,
-          SUM(tokens_input) as inputTokens,
-          SUM(tokens_cache_read) as cachedTokens,
-          SUM(tokens_cache_creation) as cacheCreationTokens,
-        MAX(CASE WHEN usage_provenance = 'estimated' THEN 1 ELSE 0 END) as estimated,
-        COUNT(tokens_cache_read) = COUNT(*) as cachedTokensComplete,
-        COUNT(tokens_cache_creation) = COUNT(*) as cacheCreationTokensComplete
+          SUM(CASE WHEN ${ELIGIBLE} THEN 1 ELSE 0 END) as eligibleRequests,
+          SUM(CASE WHEN ${ELIGIBLE} AND (tokens_cache_read > 0 OR tokens_cache_creation > 0) THEN 1 ELSE 0 END) as cachedRequests,
+          SUM(CASE WHEN ${ELIGIBLE} THEN tokens_input ELSE 0 END) as inputTokens,
+          SUM(CASE WHEN ${ELIGIBLE} THEN tokens_cache_read END) as cachedTokens,
+          SUM(CASE WHEN ${ELIGIBLE} THEN tokens_cache_creation END) as cacheCreationTokens,
+        MAX(CASE WHEN ${ELIGIBLE} AND usage_provenance = 'estimated' THEN 1 ELSE 0 END) as estimated,
+        SUM(CASE WHEN ${ELIGIBLE} AND tokens_cache_read IS NOT NULL THEN 1 ELSE 0 END) =
+          SUM(CASE WHEN ${ELIGIBLE} THEN 1 ELSE 0 END) as cachedTokensComplete,
+        SUM(CASE WHEN ${ELIGIBLE} AND tokens_cache_creation IS NOT NULL THEN 1 ELSE 0 END) =
+          SUM(CASE WHEN ${ELIGIBLE} THEN 1 ELSE 0 END) as cacheCreationTokensComplete
         FROM usage_history
         WHERE timestamp >= datetime('now', ?)
         GROUP BY hour

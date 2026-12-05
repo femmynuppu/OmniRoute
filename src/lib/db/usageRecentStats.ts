@@ -1,4 +1,5 @@
 import { getDbInstance } from "./core";
+import { CACHE_READ_UNKNOWN_SQL } from "./usageEvidenceAggregates";
 
 export function getRecentUsageRows(sinceIso: string, untilIso: string): unknown[] {
   return getDbInstance()
@@ -10,7 +11,7 @@ export function getRecentUsageRows(sinceIso: string, untilIso: string): unknown[
           model,
           COALESCE(service_tier, 'standard') as service_tier,
           COUNT(*) as request_count,
-          SUM(CASE WHEN tokens_cache_read IS NULL THEN 1 ELSE 0 END) as cached_input_unknown_requests,
+          SUM(${CACHE_READ_UNKNOWN_SQL}) as cached_input_unknown_requests,
           COALESCE(SUM(tokens_input), 0) as tokens_input,
           COALESCE(SUM(tokens_output), 0) as tokens_output,
           SUM(tokens_cache_read) as tokens_cache_read,

@@ -1,4 +1,8 @@
-import { ESTIMATED_USAGE_SQL, UNKNOWN_USAGE_SQL } from "../db/usageEvidenceAggregates";
+import {
+  CACHE_READ_UNKNOWN_SQL,
+  ESTIMATED_USAGE_SQL,
+  UNKNOWN_USAGE_SQL,
+} from "../db/usageEvidenceAggregates";
 /**
  * Usage Stats — extracted from usageDb.js (T-15)
  *
@@ -128,7 +132,7 @@ function buildUsageSourceSql(aggregationEnabled: boolean) {
         COALESCE(tokens_reasoning, 0) as tokens_reasoning,
         ${RAW_COST_COLUMNS},
         COALESCE(service_tier, 'standard') as service_tier,
-        CASE WHEN tokens_cache_read IS NULL THEN 1 ELSE 0 END as cached_input_unknown_requests,
+        ${CACHE_READ_UNKNOWN_SQL} as cached_input_unknown_requests,
         ${ESTIMATED_USAGE_SQL} as estimated_requests,
         ${UNKNOWN_USAGE_SQL} as unknown_evidence_requests,
         1 as request_count
@@ -151,7 +155,7 @@ function buildUsageSourceSql(aggregationEnabled: boolean) {
       COALESCE(tokens_reasoning, 0) as tokens_reasoning,
       ${RAW_COST_COLUMNS},
       COALESCE(service_tier, 'standard') as service_tier,
-      CASE WHEN tokens_cache_read IS NULL THEN 1 ELSE 0 END as cached_input_unknown_requests,
+      ${CACHE_READ_UNKNOWN_SQL} as cached_input_unknown_requests,
         ${ESTIMATED_USAGE_SQL} as estimated_requests,
         ${UNKNOWN_USAGE_SQL} as unknown_evidence_requests,
         1 as request_count
