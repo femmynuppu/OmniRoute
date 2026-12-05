@@ -27,6 +27,10 @@ export function ensureUsageEvidenceSchema(db: SqliteAdapter): void {
     usage_history: {
       usage_evidence: "TEXT",
       usage_provenance: "TEXT",
+      // Mirrors migration 20261205123010 (source of truth for file-backed DBs) for the
+      // cloud/bootstrap path, which builds :memory: from SCHEMA_SQL and runs no migration
+      // files. Every reader in usageEvidenceAggregates filters on this column.
+      pre_dispatch_rejection: "INTEGER",
     },
     request_cost_ledger: { usage_evidence: "TEXT" },
     daily_usage_summary: {
