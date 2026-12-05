@@ -263,3 +263,70 @@ test("a rollup that read a day before a concurrent purge does not replace that d
   assert.equal(result.errors, 1, "the stale rollup must roll back and report an error");
   assert.deepEqual(summary(DAY_1), { requests: 3, input: 300, output: 30 });
 });
+
+const EVIDENCE = JSON.stringify({
+  input: { source: "reported" },
+  output: { source: "reported" },
+  cacheRead: { source: "reported" },
+  cacheCreation: { source: "reported" },
+});
+
+function seedCacheRead(day: string, cacheRead: number) {
+  db()
+    .prepare(
+      `INSERT INTO usage_history
+        (provider, model, tokens_input, tokens_output, tokens_cache_read, usage_evidence, timestamp)
+       VALUES ('p', 'm', 100, 10, ?, ?, ?)`
+    )
+    .run(cacheRead, EVIDENCE, `${day}T08:00:00.000Z`);
+}
+
+function seedLateRow(day: string, cacheRead: number | null, preDispatch: boolean) {
+  db()
+    .prepare(
+      `INSERT INTO usage_history
+        (provider, model, tokens_input, tokens_output, tokens_cache_read, success,
+         pre_dispatch_rejection, timestamp)
+       VALUES ('p', 'm', 0, 0, ?, 0, ?, ?)`
+    )
+    .run(cacheRead, preDispatch ? 1 : null, `${day}T09:00:00.000Z`);
+}
+
+function provenance(day: string) {
+  return db()
+    .prepare(
+      `SELECT total_requests AS requests, total_cache_read_tokens AS cache,
+              cached_input_unknown_requests AS readUnknown,
+              unknown_evidence_requests AS unknown
+       FROM daily_usage_summary WHERE date = ?`
+    )
+    .get(day);
+}
+
+test("a late proven pre-dispatch reject adds one request but leaves retained cache totals", async () => {
+  seedCacheRead(DAY_1, 100);
+  await rollupAndPurge();
+  assert.deepEqual(provenance(DAY_1), { requests: 1, cache: 100, readUnknown: 0, unknown: 0 });
+
+  seedLateRow(DAY_1, null, true);
+  await rollupAndPurge();
+  assert.deepEqual(provenance(DAY_1), { requests: 2, cache: 100, readUnknown: 0, unknown: 0 });
+
+  // A repeated rollup consumes nothing new and must not count the reject twice.
+  await rollupAndPurge();
+  assert.deepEqual(provenance(DAY_1), { requests: 2, cache: 100, readUnknown: 0, unknown: 0 });
+});
+
+test("a late measurable row with a missing counter still marks the day incomplete", async () => {
+  seedCacheRead(DAY_1, 100);
+  await rollupAndPurge();
+
+  seedLateRow(DAY_1, null, false);
+  await rollupAndPurge();
+
+  const row = provenance(DAY_1);
+  assert.equal(row.requests, 2);
+  assert.equal(row.cache, 100, "a missing counter must not erase the retained known total");
+  assert.equal(row.readUnknown, 1, "the day is now incomplete for read coverage");
+  assert.equal(row.unknown, 1, "the provenance banner sees the ambiguous row");
+});

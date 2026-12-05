@@ -156,7 +156,7 @@ test("extractUsageFromResponse reads Responses API usage from nested response.us
   assert.deepEqual(counters(usage), {
     prompt_tokens: 14,
     completion_tokens: 6,
-    cache_read_input_tokens: undefined,
+    cache_read_input_tokens: 2,
     cached_tokens: 2,
     cache_creation_input_tokens: undefined,
     reasoning_tokens: 1,
@@ -179,7 +179,7 @@ test("extractUsageFromResponse reads Responses API usage with prompt_tokens_deta
   assert.deepEqual(counters(usage), {
     prompt_tokens: 30,
     completion_tokens: 12,
-    cache_read_input_tokens: undefined,
+    cache_read_input_tokens: 10,
     cached_tokens: 10,
     cache_creation_input_tokens: undefined,
     reasoning_tokens: 5,
