@@ -262,10 +262,9 @@ test("final usage frame without a trailing newline is still sanitized", async ()
   const usage = providerPayload.usage as Record<string, unknown>;
   assert.ok((usage.prompt_tokens as number) < 300_000);
   assert.equal((usage.prompt_tokens_details as Record<string, unknown>).cached_tokens, undefined);
-  assert.equal(
-    (usage.usage_evidence as { cacheRead: { source: string } }).cacheRead.source,
-    "unknown"
-  );
+  // Metering provenance is in-process only; the client wire never carries it.
+  assert.equal(usage.usage_evidence, undefined);
+  assert.equal(usage.estimated, undefined);
   assert.equal(
     usage.total_tokens,
     (usage.prompt_tokens as number) + (usage.completion_tokens as number)
