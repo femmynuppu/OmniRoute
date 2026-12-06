@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { openaiResponsesToOpenAIResponse } from "../../open-sse/translator/response/openai-responses.ts";
 import { translateNonStreamingResponse } from "../../open-sse/handlers/responseTranslator.ts";
 import { extractUsageFromResponse } from "../../open-sse/handlers/usageExtractor.ts";
+import { extractUsage } from "../../open-sse/utils/usageTracking.ts";
 import { deriveUsageEvidence } from "../../open-sse/utils/usageEvidence.ts";
 import { FORMATS } from "../../open-sse/translator/formats.ts";
 
@@ -108,7 +109,7 @@ const precedenceCases: Array<[string, ResponseUsage, number | undefined]> = [
   ["no counter at all stays unknown", {}, undefined],
   ["first positive flat alias wins", { cache_read_input_tokens: 24, cached_tokens: 48 }, 24],
   [
-    "input detail zero outranks a later prompt detail positive",
+    "prompt detail zero outranks the lower input detail positive",
     { prompt_tokens_details: { cached_tokens: 0 }, input_tokens_details: { cached_tokens: 6656 } },
     0,
   ],
@@ -117,6 +118,48 @@ const precedenceCases: Array<[string, ResponseUsage, number | undefined]> = [
 for (const [name, cache, expected] of precedenceCases) {
   test(`cache-read precedence: ${name}`, () => {
     assertWire(cache, expected);
+  });
+}
+
+// The two accounting paths store the counter rather than emit it: the buffered
+// extractor (which also mirrors it into `cache_read_input_tokens`) and the
+// streaming `response.completed` tracker. They must reconcile exactly like the
+// translators, or a receipt emits one count and records another.
+type StoredUsage = {
+  cached_tokens?: number;
+  cache_read_input_tokens?: number;
+} & Record<string, unknown>;
+
+function storedUsages(cache: ResponseUsage): [StoredUsage, StoredUsage] {
+  const extracted = extractUsageFromResponse(
+    { object: "response", usage: responsesUsage(cache) },
+    "codex"
+  ) as StoredUsage | null;
+  const streamed = extractUsage({
+    type: "response.completed",
+    response: { usage: responsesUsage(cache) },
+  }) as StoredUsage | null;
+  assert.ok(extracted, "the buffered extractor must store a Responses receipt");
+  assert.ok(streamed, "the streaming tracker must store a response.completed receipt");
+  return [extracted, streamed];
+}
+
+function assertStored(cache: ResponseUsage, expected: number | undefined) {
+  const [extracted, streamed] = storedUsages(cache);
+  assert.equal(extracted.cached_tokens, expected);
+  assert.equal(extracted.cache_read_input_tokens, expected);
+  assert.equal(streamed.cached_tokens, expected);
+  for (const usage of [extracted, streamed]) {
+    assert.equal(
+      deriveUsageEvidence(usage).cacheRead.source,
+      expected === undefined ? "unknown" : "reported"
+    );
+  }
+}
+
+for (const [name, cache, expected] of precedenceCases) {
+  test(`cache-read precedence is stored by the accounting paths: ${name}`, () => {
+    assertStored(cache, expected);
   });
 }
 

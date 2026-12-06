@@ -5,7 +5,7 @@
 import { carryEstimatedUsageMarker, pickReportedCostUsd } from "../utils/usageTracking.ts";
 import { cacheCreationFields, readCacheWriteUsage } from "../utils/cacheWriteUsage.ts";
 import { carryUsageEvidence } from "../utils/usageEvidence.ts";
-import { firstReportedCounter } from "../utils/reportedCounter.ts";
+import { resolveCacheReadCounter } from "../utils/reportedCounter.ts";
 
 /**
  * True for an Anthropic Messages response body (`type: "message"`), whatever provider
@@ -146,17 +146,12 @@ export function extractUsageFromResponse(responseBody, provider) {
     typeof responsesUsage === "object" &&
     (responsesUsage.input_tokens !== undefined || responsesUsage.output_tokens !== undefined)
   ) {
-    // One resolved value (#20493): nested `0` is a reported miss and must not be
-    // replaced by a flat positive alias. Evidence comes from the provider receipt
+    // One resolved value (#20493, #17297): a nested detail `0` is a reported miss
+    // that outranks a lower detail alias, while a top-level placeholder `0` never
+    // hides a reported detail positive. Evidence comes from the provider receipt
     // itself, before any placeholder or normalization, so a known count can never
     // be stored beside `usage_evidence IS NULL`.
-    const resolvedCacheRead =
-      firstReportedCounter(
-        responsesUsage.cache_read_input_tokens,
-        responsesUsage.input_tokens_details?.cached_tokens,
-        responsesUsage.prompt_tokens_details?.cached_tokens,
-        responsesUsage.cached_tokens
-      ) ?? undefined;
+    const resolvedCacheRead = resolveCacheReadCounter(responsesUsage);
     return carryUsageEvidence(responsesUsage, {
       ...cacheCreationFields(responsesUsage),
       ...(isReportedAmount(responsesUsage.provider_credits)

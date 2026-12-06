@@ -23,7 +23,7 @@ import {
   withoutInvalidCacheCounters,
   type UsageEvidence,
 } from "./usageEvidence.ts";
-import { firstReportedCounter } from "./reportedCounter.ts";
+import { resolveCacheReadCounter } from "./reportedCounter.ts";
 import { estimateInputTokens, estimateOutputTokens } from "./usageEstimation.ts";
 export { estimateInputTokens, estimateOutputTokens } from "./usageEstimation.ts";
 export { pickCacheCreationTokens };
@@ -984,12 +984,10 @@ export function extractUsage(chunk: UsagePayloadLike | null | undefined) {
         cost_in_usd_ticks: usage.cost_in_usd_ticks,
         prompt_tokens: usage.input_tokens || usage.prompt_tokens || 0,
         completion_tokens: usage.output_tokens || usage.completion_tokens || 0,
-        cached_tokens: firstReportedCounter(
-          usage.cache_read_input_tokens,
-          usage.input_tokens_details?.cached_tokens,
-          usage.prompt_tokens_details?.cached_tokens,
-          usage.cached_tokens
-        ),
+        // One resolved value (#20493, #17297): a nested detail `0` is a reported
+        // miss that outranks a lower detail alias, while a top-level placeholder
+        // `0` never hides a reported detail positive.
+        cached_tokens: resolveCacheReadCounter(usage),
         cache_creation_input_tokens: pickCacheCreationTokens(usage),
         reasoning_tokens:
           usage.output_tokens_details?.reasoning_tokens ??

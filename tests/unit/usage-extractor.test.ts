@@ -14,6 +14,7 @@ const {
   getPromptCacheCreationTokensOrNull,
 } = await import("../../src/lib/usage/tokenAccounting.ts");
 const { computeCostFromPricing } = await import("../../src/lib/usage/costCalculator.ts");
+const { deriveUsageEvidence } = await import("../../open-sse/utils/usageEvidence.ts");
 
 /** Responses receipts now carry provider field evidence (#20493); compare counters only. */
 function counters(usage: Record<string, unknown>) {
@@ -209,6 +210,43 @@ test("extractUsageFromResponse reads Responses API cache_read_input_tokens as ca
     reasoning_tokens: 3,
   });
 });
+
+// Stored-side mirror of the wire precedence table: the extractor must record the
+// same reconciled counter both translators emit, or a receipt emits one value and
+// stores another (#17297). `cache_read_input_tokens` is mirrored from that value.
+const storedPrecedenceCases: Array<[string, Record<string, unknown>, number | undefined]> = [
+  [
+    "placeholder flat zeros do not hide a prompt detail positive",
+    { prompt_tokens_details: { cached_tokens: 3584 }, cache_read_input_tokens: 0, cached_tokens: 0 },
+    3584,
+  ],
+  ["nested input detail zero beats a flat positive", { input_tokens_details: { cached_tokens: 0 }, cached_tokens: 100 }, 0],
+  ["sole nested input detail positive", { input_tokens_details: { cached_tokens: 6656 } }, 6656],
+  ["explicit all-zero receipt is a reported miss", { cache_read_input_tokens: 0, cached_tokens: 0 }, 0],
+  ["no counter at all stays unknown", {}, undefined],
+  ["first positive flat alias wins", { cache_read_input_tokens: 24, cached_tokens: 48 }, 24],
+  [
+    "prompt detail zero outranks the lower input detail positive",
+    { prompt_tokens_details: { cached_tokens: 0 }, input_tokens_details: { cached_tokens: 6656 } },
+    0,
+  ],
+];
+
+for (const [name, cache, expected] of storedPrecedenceCases) {
+  test(`extractUsageFromResponse stores the reconciled cache-read: ${name}`, () => {
+    const usage = extractUsageFromResponse(
+      { object: "response", usage: { input_tokens: 6882, output_tokens: 14, ...cache } },
+      "codex"
+    );
+    assert.ok(usage, "a Responses receipt must produce stored usage");
+    assert.equal(usage.cached_tokens, expected);
+    assert.equal(usage.cache_read_input_tokens, expected);
+    assert.equal(
+      deriveUsageEvidence(usage).cacheRead.source,
+      expected === undefined ? "unknown" : "reported"
+    );
+  });
+}
 
 test("extractUsageFromResponse totals Claude prompt tokens with cache read and cache creation", () => {
   const usage = extractUsageFromResponse(
