@@ -936,6 +936,7 @@ test("cache metrics and trend preserve unknown cache aggregates", async () => {
     assert.deepEqual(metrics.byProvider.openai, {
       requests: 1,
       totalRequests: 1,
+      eligibleRequests: 0,
       cachedRequests: 1,
       inputTokens: 0,
       estimated: false,
