@@ -47,7 +47,7 @@ import {
 import { logger } from "../../utils/logger.ts";
 import { plaintextCollaborationFields } from "./openai-responses/collaborationPlaintextMarker.ts";
 import { resolveLocalToolCallIndex } from "./openai-responses/toolCallLocalIndex.ts";
-import { firstReportedCounter } from "../../utils/reportedCounter.ts";
+import { resolveCacheReadCounter } from "../../utils/reportedCounter.ts";
 import {
   drainOpenToolCallArgs,
   synthesizeCompletedToolItem,
@@ -1569,15 +1569,11 @@ function openaiResponsesToOpenAIResponseStream(chunk, state) {
     if (responseUsage && typeof responseUsage === "object") {
       const inputTokens = responseUsage.input_tokens || responseUsage.prompt_tokens || 0;
       const outputTokens = responseUsage.output_tokens || responseUsage.completion_tokens || 0;
-      // One resolved value (#20493): presence, the emitted `cached_tokens` and the
-      // accounting total must all read the same provider counter. Nested `0` is a
-      // reported miss and must not be replaced by a flat positive alias.
-      const cacheReadTokens = firstReportedCounter(
-        responseUsage.cache_read_input_tokens,
-        responseUsage.input_tokens_details?.cached_tokens,
-        responseUsage.prompt_tokens_details?.cached_tokens,
-        responseUsage.cached_tokens
-      );
+      // One resolved value (#20493, #17297): presence, the emitted `cached_tokens`
+      // and the accounting total all read the same provider counter. A nested
+      // detail `0` is a reported miss that outranks a later detail alias, while a
+      // top-level placeholder `0` never hides a reported detail positive.
+      const cacheReadTokens = resolveCacheReadCounter(responseUsage);
       const cacheCreationTokens = isTopLevelCacheWriteOnly(responseUsage)
         ? null
         : readCacheWriteUsage(responseUsage).total;

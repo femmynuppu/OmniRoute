@@ -78,16 +78,47 @@ test("nested explicit zero wins over a flat positive alias", () => {
   assertWire({ input_tokens_details: { cached_tokens: 0 }, cached_tokens: 100 }, 0);
 });
 
-test("cache_read_input_tokens keeps priority over nested zero", () => {
+test("a prompt detail positive outranks a flat cache_read_input_tokens", () => {
   assertWire(
     { cache_read_input_tokens: 42, input_tokens_details: { cached_tokens: 0 }, cached_tokens: 100 },
-    42
+    0
+  );
+  assertWire(
+    { cache_read_input_tokens: 42, prompt_tokens_details: { cached_tokens: 7 }, cached_tokens: 100 },
+    7
   );
 });
 
 test("omitted cache counter stays absent and unknown on both translators", () => {
   assertWire({}, undefined);
 });
+
+// Precedence table shared with the resolver's own unit test. Detail aliases win
+// (an explicit nested zero is a reported miss); a top-level placeholder zero
+// never hides a detail positive.
+const precedenceCases: Array<[string, ResponseUsage, number | undefined]> = [
+  [
+    "placeholder flat zeros do not hide a nested prompt detail positive",
+    { prompt_tokens_details: { cached_tokens: 3584 }, cache_read_input_tokens: 0, cached_tokens: 0 },
+    3584,
+  ],
+  ["nested input detail zero beats a flat positive", { input_tokens_details: { cached_tokens: 0 }, cached_tokens: 100 }, 0],
+  ["sole nested input detail positive", { input_tokens_details: { cached_tokens: 6656 } }, 6656],
+  ["explicit all-zero receipt is a reported miss", { cache_read_input_tokens: 0, cached_tokens: 0 }, 0],
+  ["no counter at all stays unknown", {}, undefined],
+  ["first positive flat alias wins", { cache_read_input_tokens: 24, cached_tokens: 48 }, 24],
+  [
+    "input detail zero outranks a later prompt detail positive",
+    { prompt_tokens_details: { cached_tokens: 0 }, input_tokens_details: { cached_tokens: 6656 } },
+    0,
+  ],
+];
+
+for (const [name, cache, expected] of precedenceCases) {
+  test(`cache-read precedence: ${name}`, () => {
+    assertWire(cache, expected);
+  });
+}
 
 test("buffered provider extractor carries reported cache evidence", () => {
   const usage = extractUsageFromResponse(

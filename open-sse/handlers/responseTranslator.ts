@@ -37,7 +37,7 @@ import {
   geminiCandidatesTokenCount,
   geminiExtraUsageCounts,
 } from "../translator/response/geminiUsageMetadata.ts";
-import { firstReportedCounter } from "../utils/reportedCounter.ts";
+import { resolveCacheReadCounter } from "../utils/reportedCounter.ts";
 import {
   extractThinkingFromContent,
   shouldParseTextualReasoningTags,
@@ -387,15 +387,11 @@ export function translateNonStreamingResponse(
       const outputTokensDetails = toRecord(usage.output_tokens_details);
       const promptTokensDetails = toRecord(usage.prompt_tokens_details);
       const completionTokensDetails = toRecord(usage.completion_tokens_details);
-      // One resolved value (#20493): presence, the emitted `cached_tokens` and the
-      // accounting total must all read the same provider counter. Nested `0` is a
-      // reported miss and must not be replaced by a flat positive alias.
-      const cachedInputTokens = firstReportedCounter(
-        usage.cache_read_input_tokens,
-        inputTokensDetails.cached_tokens,
-        promptTokensDetails.cached_tokens,
-        usage.cached_tokens
-      );
+      // One resolved value (#20493, #17297): presence, the emitted `cached_tokens`
+      // and the accounting total all read the same provider counter. A nested
+      // detail `0` is a reported miss that outranks a later detail alias, while a
+      // top-level placeholder `0` never hides a reported detail positive.
+      const cachedInputTokens = resolveCacheReadCounter(usage);
       // `cache_write_tokens` is the alias emitted by the codex-chatgpt-web bridge
       // (input_tokens_details) and by OpenRouter/Devin Desktop (top level).
       const cacheCreationInputTokens = firstPositiveNumber(
