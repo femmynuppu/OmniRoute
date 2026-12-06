@@ -30,7 +30,8 @@ function readRecord(value: unknown): Record<string, unknown> | undefined {
  *    Responses/Codex container, the lower alias — same preference as
  *    `getPromptTokenDetails` in `src/lib/usage/tokenAccounting.ts`). A detail miss
  *    is a measured miss.
- * 2. Otherwise the flat aliases decide: `cache_read_input_tokens` then
+ * 2. Otherwise the flat aliases decide: `cache_read_input_tokens`, then
+ *    `prompt_cache_hit_tokens` (the DeepSeek/Moonshot spelling), then
  *    `cached_tokens`; the first positive value wins, and when every flat alias is
  *    an explicit zero that zero is the reported miss.
  * 3. `undefined` when no alias carries a counter — never invented, and a
@@ -49,6 +50,7 @@ export function resolveCacheReadCounter(usage: unknown): number | undefined {
 
   const flat = [
     readCounter(record.cache_read_input_tokens),
+    readCounter(record.prompt_cache_hit_tokens),
     readCounter(record.cached_tokens),
   ].filter((value): value is number => value !== undefined);
   return flat.find((value) => value > 0) ?? flat[0];

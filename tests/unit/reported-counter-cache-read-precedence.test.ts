@@ -52,3 +52,30 @@ test("resolveCacheReadCounter: detail alias ignores non-finite and falls through
     12
   );
 });
+
+// `prompt_cache_hit_tokens` (DeepSeek/Moonshot) sits between the two older flat
+// aliases: after `cache_read_input_tokens`, before `cached_tokens`.
+test("resolveCacheReadCounter: prompt_cache_hit_tokens is a flat alias after cache_read_input_tokens", () => {
+  assert.equal(resolveCacheReadCounter({ prompt_cache_hit_tokens: 3584 }), 3584);
+  assert.equal(
+    resolveCacheReadCounter({ cache_read_input_tokens: 24, prompt_cache_hit_tokens: 96, cached_tokens: 48 }),
+    24
+  );
+  assert.equal(
+    resolveCacheReadCounter({ cache_read_input_tokens: 0, prompt_cache_hit_tokens: 96, cached_tokens: 48 }),
+    96
+  );
+  assert.equal(
+    resolveCacheReadCounter({ prompt_cache_hit_tokens: 96, cached_tokens: 48 }),
+    96
+  );
+  assert.equal(resolveCacheReadCounter({ prompt_cache_hit_tokens: 0, cached_tokens: 48 }), 48);
+  assert.equal(resolveCacheReadCounter({ prompt_cache_hit_tokens: 0 }), 0);
+});
+
+test("resolveCacheReadCounter: a detail alias still outranks prompt_cache_hit_tokens", () => {
+  assert.equal(
+    resolveCacheReadCounter({ prompt_tokens_details: { cached_tokens: 0 }, prompt_cache_hit_tokens: 3584 }),
+    0
+  );
+});

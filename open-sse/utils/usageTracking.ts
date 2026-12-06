@@ -19,7 +19,6 @@ import {
   carryUsageEvidence,
   deriveUsageEvidence,
   hasEstimatedUsageEvidence,
-  usableTokenCounter,
   withoutInvalidCacheCounters,
   type UsageEvidence,
 } from "./usageEvidence.ts";
@@ -762,19 +761,20 @@ export function normalizeUsage(usage: UsageLike | null | undefined) {
   assignNumber("total_tokens", usage?.total_tokens);
   assignNumber("input_tokens", usage?.input_tokens);
   assignNumber("output_tokens", usage?.output_tokens);
-  assignNumber("cache_read_input_tokens", usage?.cache_read_input_tokens);
+  // One resolved cache-read counter (#17297): detail aliases decide even at zero,
+  // while flat placeholders only lose to a positive flat alias. The Anthropic-shaped
+  // field mirrors that value only when its own alias produced it, so a normalized
+  // receipt never carries two independently-resolved cache-read counters.
+  const resolvedCacheRead = resolveCacheReadCounter(usage);
+  assignNumber(
+    "cache_read_input_tokens",
+    typeof usage?.cache_read_input_tokens === "number" &&
+      usage.cache_read_input_tokens === resolvedCacheRead
+      ? resolvedCacheRead
+      : undefined
+  );
   assignNumber("cache_creation_input_tokens", readCacheWriteUsage(usage).total);
-  const deepseekCacheHits =
-    normalized.cache_read_input_tokens === undefined &&
-    usableTokenCounter(usage.prompt_cache_hit_tokens)
-      ? usage.prompt_cache_hit_tokens
-      : undefined;
-  const reportedCachedTokens =
-    usage?.cached_tokens ??
-    usage?.prompt_tokens_details?.cached_tokens ??
-    usage?.input_tokens_details?.cached_tokens ??
-    deepseekCacheHits;
-  if (reportedCachedTokens !== undefined) assignNumber("cached_tokens", reportedCachedTokens);
+  if (resolvedCacheRead !== undefined) assignNumber("cached_tokens", resolvedCacheRead);
   if (
     usage?.cache_evidence === "hit" ||
     usage?.cache_evidence === "miss" ||
@@ -1003,17 +1003,26 @@ export function extractUsage(chunk: UsagePayloadLike | null | undefined) {
     typeof chunk.usage === "object" &&
     (chunk.usage.prompt_tokens !== undefined || chunk.usage.input_tokens !== undefined)
   ) {
+    // One resolved cache-read value (#20493, #17297, #8171). The resolved count is
+    // the only field that can carry it: the receipt's own `cache_read_input_tokens`
+    // is written back only when the resolver chose it, so the row never holds two
+    // independently-resolved counters. `prompt_cache_hit_tokens` (DeepSeek/Moonshot)
+    // is one of the resolver's flat aliases, so it produces the value here rather
+    // than being copied beside `cached_tokens` as a second opinion.
+    const resolvedCachedTokens = resolveCacheReadCounter(chunk.usage);
     const normalized = normalizeUsage({
       ...cacheCreationFields(chunk.usage),
       prompt_tokens: chunk.usage.prompt_tokens ?? chunk.usage.input_tokens ?? 0,
       completion_tokens: chunk.usage.completion_tokens ?? chunk.usage.output_tokens ?? 0,
       total_tokens: isEstimatedUsage(chunk.usage) ? undefined : chunk.usage.total_tokens,
-      cached_tokens:
-        chunk.usage.prompt_tokens_details?.cached_tokens ??
-        chunk.usage.input_tokens_details?.cached_tokens ??
-        chunk.usage.cached_tokens,
-      cache_read_input_tokens: chunk.usage.cache_read_input_tokens,
-      prompt_cache_hit_tokens: chunk.usage.prompt_cache_hit_tokens,
+      cached_tokens: resolvedCachedTokens,
+      // Mirror the resolved count into the Anthropic-shaped field only when the
+      // receipt's own flat alias produced it, so the two fields can never disagree.
+      cache_read_input_tokens:
+        typeof chunk.usage.cache_read_input_tokens === "number" &&
+        chunk.usage.cache_read_input_tokens === resolvedCachedTokens
+          ? resolvedCachedTokens
+          : undefined,
       cache_creation_input_tokens: pickCacheCreationTokens(chunk.usage),
       no_cache_tokens: chunk.usage.no_cache_tokens,
       reasoning_tokens:

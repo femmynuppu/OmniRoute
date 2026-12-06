@@ -169,15 +169,15 @@ test("flat cache-read fields retain their existing cost semantics", async () => 
   );
 });
 
-test("an explicit zero cache-read count wins over a nested fallback", async () => {
+test("a nested detail count outranks a flat placeholder zero", async () => {
   const usage = normalizeUsage({
     prompt_tokens: 100_000,
     prompt_tokens_details: { cached_tokens: 99_000 },
     cached_tokens: 0,
   });
 
-  assert.equal(usage?.cached_tokens, 0);
-  assert.equal(await calculateCost(PROVIDER, MODEL, usage), 1);
+  assert.equal(usage?.cached_tokens, 99_000);
+  assertCost(await calculateCost(PROVIDER, MODEL, usage), 0.109);
 });
 
 test("missing or non-finite cache-read fields stay omitted", async () => {

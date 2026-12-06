@@ -537,6 +537,49 @@ test("extractUsage reads OpenAI streaming chunk with prompt_tokens_details", () 
   assert.equal(usage.reasoning_tokens, 20);
 });
 
+// The plain OpenAI Chat Completions branch stores one reconciled cache-read
+// counter. Two independently resolved fields (the old `cached_tokens` chain plus a
+// copied `cache_read_input_tokens`) could disagree with each other and with the
+// translators for the same receipt (#17297).
+const chatCompletionsCacheReadCases: Array<[string, Record<string, unknown>, number | undefined]> = [
+  [
+    "placeholder flat zeros do not hide a prompt detail positive",
+    { prompt_tokens_details: { cached_tokens: 3584 }, cache_read_input_tokens: 0, cached_tokens: 0 },
+    3584,
+  ],
+  ["nested input detail zero beats a flat positive", { input_tokens_details: { cached_tokens: 0 }, cached_tokens: 100 }, 0],
+  ["sole nested input detail positive", { input_tokens_details: { cached_tokens: 6656 } }, 6656],
+  ["explicit all-zero receipt is a reported miss", { cache_read_input_tokens: 0, cached_tokens: 0 }, 0],
+  ["no counter at all stays unknown", {}, undefined],
+  ["flat cache_read_input_tokens is not outvoted by cached_tokens", { cache_read_input_tokens: 24, cached_tokens: 48 }, 24],
+  [
+    "prompt detail zero outranks the lower input detail positive",
+    { prompt_tokens_details: { cached_tokens: 0 }, input_tokens_details: { cached_tokens: 6656 } },
+    0,
+  ],
+];
+
+for (const [name, cache, expected] of chatCompletionsCacheReadCases) {
+  test(`extractUsage stores the reconciled chat-completions cache-read: ${name}`, () => {
+    const usage = extractUsage({
+      choices: [{ delta: {}, finish_reason: "stop" }],
+      usage: { prompt_tokens: 6882, completion_tokens: 14, ...cache },
+    });
+    assert.ok(usage, "a chat-completions chunk with usage must be stored");
+    assert.equal(usage.cached_tokens, expected);
+    // The Anthropic-shaped field may only repeat the same value; it is never a
+    // second, independently resolved counter.
+    if (usage.cache_read_input_tokens !== undefined) {
+      assert.equal(usage.cache_read_input_tokens, usage.cached_tokens);
+    }
+    assert.equal(getPromptCacheReadTokensOrNull(usage), expected ?? null);
+    assert.equal(
+      deriveUsageEvidence(usage).cacheRead.source,
+      expected === undefined ? "unknown" : "reported"
+    );
+  });
+}
+
 // ── Flat field extraction tests (Xiaomi MiMo-style providers) ──
 
 test("extractUsageFromResponse reads flat cached_tokens and reasoning_tokens from OpenAI-compatible usage", () => {

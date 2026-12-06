@@ -65,13 +65,16 @@ for (const [label, usage] of [
   });
 }
 
+// Shared rule: a detail alias decides even at zero; among flat aliases the first
+// positive wins, so an explicit flat zero (a compatibility placeholder) never
+// hides a reported DeepSeek cache hit.
 for (const [key, canonical, cacheHits, extractedCachedTokens] of [
-  ["cached_tokens", { cached_tokens: 0 }, 0, 0],
-  ["cache_read_input_tokens", { cache_read_input_tokens: 0 }, 0, undefined],
+  ["cached_tokens", { cached_tokens: 0 }, 3584, 3584],
+  ["cache_read_input_tokens", { cache_read_input_tokens: 0 }, 3584, 3584],
   ["prompt_tokens_details", { prompt_tokens_details: { cached_tokens: 13 } }, 13, 13],
   ["input_tokens_details", { input_tokens_details: { cached_tokens: 0 } }, 0, 0],
 ] as const) {
-  test(`${key} takes precedence over the DeepSeek alias through partial usage`, () => {
+  test(`${key} resolves with the shared rule over the DeepSeek alias`, () => {
     const usage = { ...counts, ...canonical, prompt_cache_hit_tokens: 3584 };
     const normalized = normalizeUsage(usage);
     assert.equal(getPromptCacheReadTokensOrNull(normalized), cacheHits);
